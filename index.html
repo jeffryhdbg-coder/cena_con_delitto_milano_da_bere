@@ -78,8 +78,8 @@ function login() {
     const id = $('#n').value, pw = norm($('#pw').value);
     $('#err').textContent = '';
     if (!id) { $('#err').textContent = 'Scegli il tuo nome.'; return; }
-    try { await enter(id, pw); localStorage.setItem('cdd', JSON.stringify({id, pw})); }
-    catch (e) { $('#err').textContent = 'Password errata.'; }
+    try { localStorage.setItem('cdd', JSON.stringify({id, pw})); await enter(id, pw); }
+    catch (e) { localStorage.removeItem('cdd'); $('#err').textContent = 'Password errata.'; }
   };
 }
 
@@ -92,6 +92,11 @@ async function enter(id, pw) {
     <div id="common"></div><div id="view" hidden></div>`;
   $('#mine').innerHTML = docs.map(d => row(d.title, `data-f="${d.f}" data-k="me"`)).join('');
   await refresh();
+  const st = JSON.parse(localStorage.getItem('cdd') || '{}');
+  if (st.e === undefined) {  // ricorda a quale "azzeramento" appartiene questo accesso
+    st.e = reveal._reset || 0; st.e2 = reveal['_reset_' + id] || 0;
+    localStorage.setItem('cdd', JSON.stringify(st));
+  }
   setInterval(refresh, 20000);
 }
 
@@ -101,6 +106,10 @@ const row = (t, a) => `<div class="doc"><span>${t}</span><span>
 
 async function refresh() {
   try { reveal = await (await get('reveal.json', true)).json(); } catch (e) {}
+  const st = JSON.parse(localStorage.getItem('cdd') || '{}');
+  if (st.e !== undefined && ((reveal._reset || 0) > st.e || (reveal['_reset_' + me.p.id] || 0) > st.e2)) {
+    localStorage.removeItem('cdd'); location.reload(); return;  // azzerato dall'organizzatore
+  }
   const secs = [...new Set(idx.common.map(c => c.sez))];
   $('#common').innerHTML = secs.map(s => `<div class="card"><h2>${s}</h2>` +
     idx.common.filter(c => c.sez === s).map(c => reveal[c.id]
