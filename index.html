@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gala di Natale 1986</title>
+<link href="https://fonts.googleapis.com/css2?family=Monoton&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#120a24;--card:#1e1238;--pink:#ff2e93;--cyan:#27e8ff;--txt:#f4ecff;--mut:#a99cc9}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--txt);font:16px/1.5 system-ui,sans-serif;background:
+ linear-gradient(transparent 70%,rgba(255,46,147,.25)),
+ repeating-linear-gradient(90deg,rgba(39,232,255,.12) 0 1px,transparent 1px 60px) bottom/100% 30vh no-repeat,
+ repeating-linear-gradient(0deg,rgba(39,232,255,.12) 0 1px,transparent 1px 40px) bottom/100% 30vh no-repeat,
+ radial-gradient(circle at 50% 0,#3b1670,#120a24 65%) fixed}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px)}
+main{max-width:760px;margin:auto;padding:20px 16px 60px}
+h1{font:2rem/1.1 Monoton,Impact,sans-serif;color:var(--pink);text-shadow:0 0 12px var(--pink);text-align:center;margin:.4em 0 .2em}
+.sub{text-align:center;color:var(--cyan);letter-spacing:.2em;font-size:.75rem;text-transform:uppercase}
+.card{background:rgba(30,18,56,.92);border:1px solid var(--pink);box-shadow:0 0 14px rgba(255,46,147,.35),inset 0 0 12px rgba(39,232,255,.08);border-radius:14px;padding:16px;margin:16px 0}
+select,input,button{font:inherit;width:100%;padding:12px;border-radius:10px;border:1px solid #4b3a7a;background:#120a24;color:var(--txt);margin-top:10px}
+button{background:var(--pink);border:0;font-weight:700;cursor:pointer}
+button.s{background:transparent;border:1px solid var(--cyan);color:var(--cyan)}
+h2{color:var(--cyan);font-size:.95rem;letter-spacing:.1em;text-transform:uppercase;margin:0 0 4px}
+.doc{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 0;border-top:1px solid #3b2a66}
+.doc button{width:auto;margin:0;padding:8px 14px}
+.lock{color:var(--mut)}.err{color:#ff7b7b;min-height:1.2em}.mut{color:var(--mut);font-size:.85rem}
+#view{background:#fff;color:#111;border-radius:12px;padding:20px;margin-top:12px;font-family:Georgia,serif;overflow-x:auto}
+#view blockquote{border-left:4px solid #999;margin:0 0 1em;padding-left:12px}
+#view table{border-collapse:collapse}#view td{border:1px solid #888;padding:6px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Gala di Natale 1986</h1>
+  <div class="sub">★ Milano da bere ★ Attico di Piazza San Babila ★</div>
+  <div id="app"></div>
+</main>
+<script>
+const $ = s => document.querySelector(s), app = $('#app');
+const E = new TextEncoder(), D = new TextDecoder();
+const norm = s => s.trim().toLowerCase().replace(/[\s-]/g, '');
+let idx, me, reveal = {}, cache = {};
+
+async function get(url, bust) {
+  const r = await fetch(bust ? url + '?t=' + Date.now() : url);
+  if (!r.ok) throw new Error(url);
+  return r;
+}
+async function decrypt(buf, pw) {
+  const u = new Uint8Array(buf), salt = u.slice(0, 16), iv = u.slice(16, 28), ct = u.slice(28);
+  const km = await crypto.subtle.importKey('raw', E.encode(pw), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256'},
+    km, {name: 'AES-GCM', length: 256}, false, ['decrypt']);
+  return crypto.subtle.decrypt({name: 'AES-GCM', iv}, key, ct);
+}
+async function open(f, pw) {
+  if (cache[f]) return cache[f];
+  const buf = await (await get(f)).arrayBuffer();
+  return cache[f] = JSON.parse(D.decode(await decrypt(buf, pw)));
+}
+
+async function init() {
+  idx = await (await get('index.json', true)).json();
+  const s = localStorage.getItem('cdd');
+  if (s) { try { const {id, pw} = JSON.parse(s); await enter(id, pw); return; } catch (e) {} }
+  login();
+}
+
+function login() {
+  app.innerHTML = `<div class="card"><h2>Chi sei?</h2>
+    <select id="n"><option value="">— scegli il tuo nome —</option>
+    ${idx.players.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</select>
+    <input id="pw" placeholder="La tua password" autocomplete="off" autocapitalize="off" autocorrect="off">
+    <button id="go">Entra</button><div class="err" id="err"></div>
+    <p class="mut">Attenzione: una volta entrato, su questo dispositivo non potrai più cambiare personaggio.</p></div>`;
+  $('#go').onclick = async () => {
+    const id = $('#n').value, pw = norm($('#pw').value);
+    $('#err').textContent = '';
+    if (!id) { $('#err').textContent = 'Scegli il tuo nome.'; return; }
+    try { await enter(id, pw); localStorage.setItem('cdd', JSON.stringify({id, pw})); }
+    catch (e) { $('#err').textContent = 'Password errata.'; }
+  };
+}
+
+async function enter(id, pw) {
+  const p = idx.players.find(x => x.id === id);
+  const docs = await open(p.m, pw);          // lancia errore se la password è sbagliata
+  me = {p, pw, docs};
+  app.innerHTML = `<div class="card"><h2>Benvenuto, ${p.name}</h2>
+    <p class="mut">Questi documenti sono solo per te. Non mostrarli a nessuno!</p><div id="mine"></div></div>
+    <div id="common"></div><div id="view" hidden></div>`;
+  $('#mine').innerHTML = docs.map(d => row(d.title, `data-f="${d.f}" data-k="me"`)).join('');
+  await refresh();
+  setInterval(refresh, 20000);
+}
+
+const row = (t, a) => `<div class="doc"><span>${t}</span><span>
+  <button class="s" ${a} data-a="r" data-t="${t}">Leggi</button>
+  <button ${a} data-a="d" data-t="${t}">Scarica PDF</button></span></div>`;
+
+async function refresh() {
+  try { reveal = await (await get('reveal.json', true)).json(); } catch (e) {}
+  const secs = [...new Set(idx.common.map(c => c.sez))];
+  $('#common').innerHTML = secs.map(s => `<div class="card"><h2>${s}</h2>` +
+    idx.common.filter(c => c.sez === s).map(c => reveal[c.id]
+      ? row(c.title, `data-f="${c.f}" data-k="${c.id}"`)
+      : `<div class="doc lock"><span>🔒 ${c.title}</span><span class="mut">non ancora disponibile</span></div>`
+    ).join('') + '</div>').join('');
+}
+
+app.addEventListener('click', async e => {
+  const b = e.target.closest('button[data-a]');
+  if (!b) return;
+  const {f, k, a, t} = b.dataset, pw = k === 'me' ? me.pw : reveal[k];
+  try {
+    const d = await open(f, pw);
+    if (a === 'r') {
+      const v = $('#view'); v.hidden = false; v.innerHTML = d.html; v.scrollIntoView({behavior: 'smooth'});
+    } else {
+      const bytes = Uint8Array.from(atob(d.pdf), c => c.charCodeAt(0));
+      const l = document.createElement('a');
+      l.href = URL.createObjectURL(new Blob([bytes], {type: 'application/pdf'}));
+      l.download = t.replace(/[^\w]+/g, '_') + '.pdf';
+      l.click();
+    }
+  } catch (err) { alert('Impossibile aprire il documento. Riprova tra poco.'); }
+});
+
+init().catch(() => app.innerHTML = '<div class="card">Errore di caricamento. Riprova.</div>');
+</script>
+</body>
+</html>
