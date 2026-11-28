@@ -249,12 +249,12 @@ app.addEventListener('click', async e => {
   const play = () => a.play().then(sync).catch(() => {});
   btn.onclick = () => { if (a.paused) { localStorage.removeItem('cddm'); play(); } else { a.pause(); localStorage.setItem('cddm', 'off'); sync(); } };
   vol.oninput = () => { a.volume = vol.value / 100; localStorage.setItem('cddv', a.volume); };
-  const h = e => {  // parte al primo tocco sulla pagina (i browser non permettono l'avvio automatico)
-    if (e.target.closest('#music')) return;
-    removeEventListener('pointerdown', h);
-    if (a.paused && localStorage.getItem('cddm') !== 'off') play();
+  const EV = ['pointerup', 'click', 'keydown', 'touchend'];  // gli eventi che i browser considerano un "gesto" valido
+  const h = e => {  // parte al primo gesto sulla pagina (i browser non permettono l'avvio con audio senza interazione)
+    if (e.target.closest('#music') || localStorage.getItem('cddm') === 'off') return;
+    a.play().then(() => { sync(); EV.forEach(t => removeEventListener(t, h, true)); }).catch(() => {});  // se rifiutato, riprova al gesto dopo
   };
-  addEventListener('pointerdown', h);
+  EV.forEach(t => addEventListener(t, h, true));
 })();
 
 init().catch(() => app.innerHTML = '<div class="card">Errore di caricamento. Riprova.</div>');
