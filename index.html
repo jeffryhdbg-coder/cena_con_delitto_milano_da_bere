@@ -40,7 +40,12 @@ h2{color:var(--cyan);font-size:.95rem;letter-spacing:.1em;text-transform:upperca
 const $ = s => document.querySelector(s), app = $('#app');
 const E = new TextEncoder(), D = new TextDecoder();
 const norm = s => s.trim().toLowerCase().replace(/[\s-]/g, '');
-let idx, me, reveal = {}, cache = {};
+let idx, me, reveal = {}, cache = {}, logUrl = '';
+function log(n, ev, det) {  // registro accessi su foglio Google (solo se _log è impostato in reveal.json)
+  if (!logUrl) return;
+  try { fetch(logUrl, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain'},
+    body: JSON.stringify({n, ev, det: det || ''})}).catch(() => {}); } catch (e) {}
+}
 
 async function get(url, bust) {
   const r = await fetch(bust ? url + '?t=' + Date.now() : url);
@@ -62,6 +67,7 @@ async function open(f, pw) {
 
 async function init() {
   idx = await (await get('index.json', true)).json();
+  try { logUrl = (await (await get('reveal.json', true)).json())._log || ''; } catch (e) {}
   const s = localStorage.getItem('cdd');
   if (s) { try { const {id, pw} = JSON.parse(s); await enter(id, pw); return; } catch (e) {} }
   login();
@@ -78,12 +84,12 @@ function login() {
     const id = $('#n').value, pw = norm($('#pw').value);
     $('#err').textContent = '';
     if (!id) { $('#err').textContent = 'Scegli il tuo nome.'; return; }
-    try { localStorage.setItem('cdd', JSON.stringify({id, pw})); await enter(id, pw); }
-    catch (e) { localStorage.removeItem('cdd'); $('#err').textContent = 'Password errata.'; }
+    try { localStorage.setItem('cdd', JSON.stringify({id, pw})); await enter(id, pw, 'Accesso con password'); }
+    catch (e) { localStorage.removeItem('cdd'); $('#err').textContent = 'Password errata.'; log(idx.players.find(p => p.id === id).name, 'Password errata'); }
   };
 }
 
-async function enter(id, pw) {
+async function enter(id, pw, via) {
   const p = idx.players.find(x => x.id === id);
   const docs = await open(p.m, pw);          // lancia errore se la password è sbagliata
   me = {p, pw, docs};
@@ -98,6 +104,7 @@ async function enter(id, pw) {
     localStorage.setItem('cdd', JSON.stringify(st));
   }
   setInterval(refresh, 20000);
+  log(p.name, via || 'Riapertura del sito');
 }
 
 const row = (t, a) => `<div class="doc"><span>${t}</span><span>
@@ -105,7 +112,7 @@ const row = (t, a) => `<div class="doc"><span>${t}</span><span>
   <button ${a} data-a="d" data-t="${t}">Scarica PDF</button></span></div>`;
 
 async function refresh() {
-  try { reveal = await (await get('reveal.json', true)).json(); } catch (e) {}
+  try { reveal = await (await get('reveal.json', true)).json(); logUrl = reveal._log || logUrl; } catch (e) {}
   const st = JSON.parse(localStorage.getItem('cdd') || '{}');
   if (st.e !== undefined && ((reveal._reset || 0) > st.e || (reveal['_reset_' + me.p.id] || 0) > st.e2)) {
     localStorage.removeItem('cdd'); location.reload(); return;  // azzerato dall'organizzatore
@@ -133,6 +140,7 @@ app.addEventListener('click', async e => {
       l.download = t.replace(/[^\w]+/g, '_') + '.pdf';
       l.click();
     }
+    log(me.p.name, a === 'r' ? 'Letto' : 'Scaricato PDF', t);
   } catch (err) { alert('Impossibile aprire il documento. Riprova tra poco.'); }
 });
 
