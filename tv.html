@@ -48,6 +48,12 @@ h1{font-size:clamp(2.6rem,7vw,8rem)}
 #tv h2{margin-bottom:8px}
 #tv iframe{display:block;width:100%;height:352px;border:0;border-radius:12px}
 body{cursor:none}
+#msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:6vw;z-index:20;pointer-events:none;opacity:0;transition:opacity .8s}
+#msg.on{opacity:1}
+#msgbox{max-width:1500px;background:rgba(13,6,32,.92);border:3px solid var(--pink);border-radius:24px;box-shadow:0 0 40px var(--pink),inset 0 0 30px rgba(39,232,255,.15);padding:3.5vw 5vw;text-align:center}
+#msgtit{color:var(--cyan);letter-spacing:.3em;text-transform:uppercase;font-size:clamp(.9rem,1.5vw,1.8rem);margin-bottom:1.5vw}
+#msgtxt{font:700 clamp(2rem,4.6vw,5.5rem)/1.25 system-ui,sans-serif;color:#fff;text-shadow:0 0 14px var(--cyan);white-space:pre-line;overflow-wrap:anywhere}
+#msgbar{height:6px;border-radius:3px;background:var(--cyan);margin-top:3vw;width:100%}
 </style>
 </head>
 <body>
@@ -62,6 +68,7 @@ body{cursor:none}
   <h2>♪ Musica della serata</h2>
   <iframe src="https://open.spotify.com/embed/playlist/4cdjKNQLk31yHunyHjpp8k?utm_source=generator&theme=0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" title="Playlist Spotify"></iframe>
 </div>
+<div id="msg"><div id="msgbox"><div id="msgtit">★ Messaggio per gli ospiti ★</div><div id="msgtxt"></div><div id="msgbar"></div></div></div>
 <script>
 const $ = s => document.querySelector(s);
 // ---- sfondo animato: si avanza lungo la strada verso il sole
@@ -116,6 +123,33 @@ const $ = s => document.querySelector(s);
 })();
 
 
+// ---- messaggi scritti dal telefono (pagina messaggi.html): restano a schermo per il tempo scelto, poi spariscono
+(async function () {
+  let url = '';
+  try { url = (await (await fetch('reveal.json?t=' + Date.now())).json())._log || ''; } catch (e) {}
+  if (!url) return;
+  const box = $('#msg'), txt = $('#msgtxt'), bar = $('#msgbar');
+  let timer, visto = 0;
+  const nascondi = () => box.classList.remove('on');
+  function mostra(m, resta) {
+    txt.textContent = m.testo;
+    bar.style.transition = 'none'; bar.style.width = (resta / (m.dur * 1000) * 100) + '%';
+    void bar.offsetWidth;  // forza il ricalcolo, poi la barra si svuota fino alla scomparsa
+    bar.style.transition = `width ${resta}ms linear`; bar.style.width = '0%';
+    box.classList.add('on');
+    clearTimeout(timer); timer = setTimeout(nascondi, resta);
+  }
+  async function poll() {
+    try {
+      const r = await (await fetch(url + '?a=leggi&t=' + Date.now())).json(), m = r.msg;
+      if (!m || m.id === visto) return;
+      visto = m.id;
+      const resta = m.dur * 1000 - (r.ora - m.id);  // quanto manca alla fine del messaggio
+      if (m.testo && resta > 1500) mostra(m, resta); else { clearTimeout(timer); nascondi(); }
+    } catch (e) {}
+  }
+  poll(); setInterval(poll, 3000);
+})();
 </script>
 </body>
 </html>
