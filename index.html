@@ -192,6 +192,11 @@ function renderCommon() {
 }
 
 
+app.addEventListener('click', e => { if (e.target.closest('button[data-form]')) apriForm(); });
+
+const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', E.encode(s)))].map(x => x.toString(16).padStart(2, '0')).join('');
+const msg = t => `<div class="card"><p>${t}</p><button id="back" class="s">← Torna ai documenti</button></div>`;
+
 async function apriForm() {
   if (!logUrl) { alert('Scheda digitale non disponibile.'); return; }
   app.innerHTML = '<div class="card">Caricamento…</div>';
