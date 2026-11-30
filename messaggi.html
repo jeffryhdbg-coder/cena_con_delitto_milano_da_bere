@@ -70,6 +70,14 @@ textarea{font:inherit;width:100%;min-height:7em;padding:12px;border-radius:10px;
     <button id="rS" class="s">Stato e schede ricevute</button>
     <p class="mut">"Avanti" dalla prima volta chiude le votazioni e apre la tabella dei risultati; ogni pressione successiva svela il passo seguente.</p>
   </div>
+  <div class="card">
+    <h2>Lire (portafoglio digitale)</h2>
+    <div id="ls" class="mut">Premi "Stato" per vedere a che punto sei.</div>
+    <button id="lOn">💶 Distribuisci le Lire e avvisa la tv</button>
+    <button id="lBlock" class="s">Blocca gli scambi</button>
+    <button id="lOpen" class="s">Riapri gli scambi</button>
+    <p class="mut">Ogni giocatore riceve le sue Lire al primo accesso dopo la distribuzione e vede il portafoglio nel proprio account. Gli scambi si chiudono da soli quando apri i risultati.</p>
+  </div>
 </main>
 <script>
 const $ = s => document.querySelector(s);
@@ -113,7 +121,15 @@ function stato(r) {
 $('#rA').onclick = async () => stato(await adm('a=fase&f=su'));
 $('#rI').onclick = async () => stato(await adm('a=fase&f=giu'));
 $('#r0').onclick = async () => stato(await adm('a=fase&f=0'));
-$('#rS').onclick = async () => stato(await adm('a=stat'));
+$('#rS').onclick = async () => { const r = await adm('a=stat'); stato(r); if (r.ok && r.lire !== undefined) $('#rs').textContent += ` Lire: ${['non distribuite', 'attive', 'scambi bloccati'][r.lire]}, portafogli aperti: ${r.conLire}.`; };
+function lstato(r) {
+  if (!r.ok) { $('#ls').textContent = r.errore === 'password' ? 'Password errata.' : 'Errore di rete: riprova.'; return; }
+  $('#ls').textContent = 'Lire: ' + ['non ancora distribuite', 'attive (scambi aperti)', 'scambi bloccati'][r.stato] + '.';
+}
+$('#lOn').onclick = async () => { if (confirm('Distribuire le Lire e avvisare la tv?')) lstato(await adm('a=lirestato&s=1')); };
+$('#lBlock').onclick = async () => lstato(await adm('a=lirestato&s=2'));
+$('#lOpen').onclick = async () => lstato(await adm('a=lirestato&s=1'));
+
 
 </script>
 </body>
