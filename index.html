@@ -82,6 +82,15 @@ async function open(f, pw) {
 async function init() {
   idx = await (await get('index.json', true)).json();
   try { logUrl = (await (await get('reveal.json', true)).json())._log || ''; } catch (e) {}
+  const m = location.hash.slice(1).match(/^(p\d+)\.([a-z0-9]+)$/i);  // link personale: #p9.abcdef
+  if (m) {
+    history.replaceState(null, '', location.pathname + location.search);  // toglie la password dall'indirizzo
+    localStorage.removeItem('cdd');
+    try {
+      localStorage.setItem('cdd', JSON.stringify({id: m[1], pw: norm(m[2])}));
+      await enter(m[1], norm(m[2]), 'Accesso con link personale'); return;
+    } catch (e) { localStorage.removeItem('cdd'); }
+  }
   const s = localStorage.getItem('cdd');
   if (s) { try { const {id, pw} = JSON.parse(s); await enter(id, pw); return; } catch (e) {} }
   login();
@@ -156,7 +165,8 @@ function renderCommon() {
   const secs = [...new Set(idx.common.map(c => c.sez))];
   let h = secs.map(s => `<div class="card"><h2>${s}</h2>` +
     idx.common.filter(c => c.sez === s).map(c => reveal[c.id]
-      ? row(c.title, `data-f="${c.f}" data-k="${c.id}"`)
+      ? row(c.title, `data-f="${c.f}" data-k="${c.id}"`) + (c.id === 'accusa'
+          ? '<div class="doc"><span>Scheda d\'accusa digitale</span><span><button data-form="1">Compila online</button></span></div>' : '')
       : `<div class="doc lock"><span>🔒 ${c.title}</span><span class="mut">non ancora disponibile</span></div>`
     ).join('') + '</div>').join('');
   const foto = typeof reveal._foto === 'string' && reveal._foto.startsWith('https://') ? reveal._foto.replace(/"/g, '%22') : '';
@@ -164,6 +174,67 @@ function renderCommon() {
     ? `<p class="mut">Carica le tue foto e scarica quelle degli altri nell'album condiviso.</p><a class="btn" href="${foto}" target="_blank" rel="noopener">Apri l'album foto</a>`
     : '<div class="doc lock"><span>🔒 Album della serata</span><span class="mut">disponibile a fine serata</span></div>') + '</div>';
   $('#common').innerHTML = h;
+}
+
+app.addEventListener('click', e => { if (e.target.closest('button[data-form]')) apriForm(); });
+
+const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', E.encode(s)))].map(x => x.toString(16).padStart(2, '0')).join('');
+const msg = t => `<div class="card"><p>${t}</p><button id="back" class="s">← Torna ai documenti</button></div>`;
+
+async function apriForm() {
+  if (!logUrl) { alert('Scheda digitale non disponibile.'); return; }
+  app.innerHTML = '<div class="card">Caricamento…</div>';
+  const tk = (await sha(`tok|${me.p.id}|${me.pw}`)).slice(0, 16);
+  let dom, mio;
+  try {
+    dom = await (await get('domande.json', true)).json();
+    mio = await (await fetch(`${logUrl}?a=mio&id=${me.p.id}&tk=${tk}&t=${Date.now()}`)).json();
+  } catch (e) { app.innerHTML = msg('Non riesco a caricare la scheda. Riprova tra poco.'); $('#back').onclick = showDocs; return; }
+  if (!mio.ok) app.innerHTML = msg('Accesso non riconosciuto per la scheda digitale.');
+  else if (mio.inviato) app.innerHTML = msg('✓ Hai già inviato la tua scheda d\'accusa. Grazie! Non può essere modificata.');
+  else if (!mio.aperto) app.innerHTML = msg('Le votazioni sono chiuse.');
+  else return mostraForm(dom, tk);
+  $('#back').onclick = showDocs;
+}
+
+function mostraForm(dom, tk, vals) {
+  const altri = idx.players.filter(p => p.id !== me.p.id);
+  const sel = (id, tit, sub, opz) => `<div class="card"><h2>${tit}</h2><p class="mut">${sub}</p>
+    <select id="${id}"><option value="">— scegli —</option>${opz.map(o => `<option value="${o.id}">${o.t}</option>`).join('')}</select></div>`;
+  const gioc = l => l.map(p => ({id: p.id, t: p.name}));
+  app.innerHTML = `<h2 class="hi">Verbale di accusa formale</h2>
+    <div class="card"><p class="mut">Compila tutto: dopo l'invio la scheda non si può più modificare.</p></div>
+    ${sel('q1', '1. Chi è l\'assassino? (3 punti)', 'Indica il colpevole.', gioc(altri.filter(p => p.id !== dom.vittima)))}
+    ${sel('q2', '2. ' + dom.q2.titolo + ' (3 punti)', dom.q2.sotto, dom.q2.opz)}
+    ${sel('q3', '3. ' + dom.q3.titolo + ' (3 punti)', dom.q3.sotto, dom.q3.opz)}
+    ${sel('q4', '4. ' + dom.q4.titolo + ' (1 punto)', dom.q4.sotto, dom.q4.opz)}
+    ${sel('perf', '5. Best Performance', 'Chi ha recitato meglio stasera? (non puoi votare te stesso)', gioc(altri))}
+    ${sel('cost', '6. Best Costume', 'Chi aveva il costume più bello? (non puoi votare te stesso)', gioc(altri))}
+    <div class="card"><h2>Patrimonio finale in Lire</h2><p class="mut">Quanto denaro di gioco hai a fine cena.</p>
+      <input id="pat" type="number" inputmode="numeric" min="0" placeholder="es. 12000000"></div>
+    <div class="card"><div class="err" id="ferr"></div><button id="invia">Invia la scheda</button>
+      <button id="annulla" class="s">← Torna ai documenti</button></div>`;
+  if (vals) for (const k in vals) $('#' + k).value = vals[k];
+  $('#annulla').onclick = showDocs;
+  $('#invia').onclick = () => {
+    const r = {};
+    ['q1', 'q2', 'q3', 'q4', 'perf', 'cost'].forEach(k => { r[k] = $('#' + k).value; });
+    r.pat = $('#pat').value;
+    if (Object.values(r).some(v => v === '')) { $('#ferr').textContent = 'Rispondi a tutte le domande e scrivi il patrimonio.'; return; }
+    app.querySelectorAll('select,input').forEach(x => { x.disabled = true; });
+    $('#invia').parentElement.innerHTML = `<p><b>Sei sicuro di voler inviare?</b> Dopo l'invio non potrai più modificare le risposte.</p>
+      <div class="err" id="ferr"></div><button id="conf">Conferma e invia</button><button id="ind" class="s">Torna indietro e modifica</button>`;
+    $('#ind').onclick = () => mostraForm(dom, tk, r);
+    $('#conf').onclick = async () => {
+      $('#conf').disabled = true;
+      try {
+        const x = await (await fetch(`${logUrl}?a=voto&id=${me.p.id}&tk=${tk}&r=${encodeURIComponent(JSON.stringify(r))}&t=${Date.now()}`)).json();
+        if (x.ok) { log(me.p.name, 'Scheda d\'accusa inviata'); app.innerHTML = msg('✓ Scheda inviata! Grazie. I risultati verranno svelati a fine serata.'); $('#back').onclick = showDocs; }
+        else { $('#ferr').textContent = x.errore === 'gia_inviata' ? 'Hai già inviato la scheda.' : x.errore === 'chiuso' ? 'Le votazioni sono chiuse.' : 'Invio non riuscito. Riprova.'; $('#conf').disabled = false; }
+      } catch (e) { $('#ferr').textContent = 'Errore di rete: riprova.'; $('#conf').disabled = false; }
+    };
+  };
+  window.scrollTo(0, 0);
 }
 
 app.addEventListener('click', async e => {

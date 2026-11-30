@@ -61,6 +61,15 @@ textarea{font:inherit;width:100%;min-height:7em;padding:12px;border-radius:10px;
     <div id="st"></div>
     <p class="mut">Il messaggio resta a schermo per il tempo scelto e poi sparisce da solo. Con la durata automatica: circa 8 secondi più mezzo secondo per parola (da 12 a 45 secondi).</p>
   </div>
+  <div class="card">
+    <h2>Risultati sulla tv</h2>
+    <div id="rs" class="mut">Premi "Stato" per vedere a che punto sei.</div>
+    <button id="rA">Avanti ▶</button>
+    <button id="rI" class="s">◀ Indietro</button>
+    <button id="r0" class="s">Torna allo sfondo</button>
+    <button id="rS" class="s">Stato e schede ricevute</button>
+    <p class="mut">"Avanti" dalla prima volta chiude le votazioni e apre la tabella dei risultati; ogni pressione successiva svela il passo seguente.</p>
+  </div>
 </main>
 <script>
 const $ = s => document.querySelector(s);
@@ -89,6 +98,23 @@ $('#go').onclick = () => {
   const v = $('#d').value; invia(t, v === 'auto' ? durata(t) : +v);
 };
 $('#no').onclick = () => invia('', 5);
+async function adm(q) {
+  if (!url) return {ok: false, errore: 'url'};
+  const pw = $('#pw').value; localStorage.setItem('cddmp', pw);
+  try { return await (await fetch(`${url}?${q}&pw=${encodeURIComponent(pw)}&t=${Date.now()}`)).json(); }
+  catch (e) { return {ok: false, errore: 'rete'}; }
+}
+function stato(r) {
+  if (!r.ok) { $('#rs').textContent = r.errore === 'password' ? 'Password errata.' : 'Errore di rete: riprova.'; return; }
+  let t = `Ora sulla tv: ${r.desc}. Prossimo passo: ${r.prossima || '— era l\'ultimo —'}.`;
+  if (r.voti !== undefined) t += ` Schede ricevute: ${r.voti} su ${r.tot}.` + (r.mancano.length ? ` Mancano: ${r.mancano.join(', ')}.` : '');
+  $('#rs').textContent = t;
+}
+$('#rA').onclick = async () => stato(await adm('a=fase&f=su'));
+$('#rI').onclick = async () => stato(await adm('a=fase&f=giu'));
+$('#r0').onclick = async () => stato(await adm('a=fase&f=0'));
+$('#rS').onclick = async () => stato(await adm('a=stat'));
+
 </script>
 </body>
 </html>

@@ -54,6 +54,20 @@ body{cursor:none}
 #msgtit{color:var(--cyan);letter-spacing:.3em;text-transform:uppercase;font-size:clamp(.9rem,1.5vw,1.8rem);margin-bottom:1.5vw}
 #msgtxt{font:700 clamp(2rem,4.6vw,5.5rem)/1.25 system-ui,sans-serif;color:#fff;text-shadow:0 0 14px var(--cyan);white-space:pre-line;overflow-wrap:anywhere}
 #msgbar{height:6px;border-radius:3px;background:var(--cyan);margin-top:3vw;width:100%}
+#ris{position:fixed;inset:0;z-index:15;background:rgba(13,6,32,.97);display:none;flex-direction:column;padding:3vh 5vw;overflow:hidden}
+#ris.on{display:flex}
+#ristit{font:6vh/1 Monoton,Impact,sans-serif;color:#fff;text-align:center;text-shadow:0 0 6px #ff2e93,0 0 20px #ff2e93;margin-bottom:1.5vh}
+#risrows{flex:1;display:flex;flex-direction:column;gap:.9vh;justify-content:center}
+.riga{display:grid;grid-template-columns:32% 1fr;gap:2vw;align-items:center}
+.cat{font-size:calc(2.2vh*var(--s,1));font-weight:700;color:var(--cyan);text-transform:uppercase;letter-spacing:.06em;text-align:right}
+.box{border:3px solid var(--cyan);border-radius:14px;padding:.5vh 1.2vw;font-size:calc(2.4vh*var(--s,1));background:rgba(39,232,255,.08);color:#fff}
+.box small{opacity:.8;font-size:.65em}.vera{font-size:.7em;margin-top:.3vh}.ex{display:block;color:#ffe14d}
+.box.ok{border-color:#2dff8a;background:rgba(45,255,138,.22);box-shadow:0 0 26px #2dff8a}
+.box.ko{border-color:#ff4d6d;background:rgba(255,77,109,.22);box-shadow:0 0 26px #ff4d6d}
+.box.gold{border-color:#ffe14d;background:rgba(255,225,77,.13);box-shadow:0 0 26px #ffe14d}
+.box.dim{opacity:.5}
+#risfoot{text-align:center;color:var(--mut);font-size:1.8vh;margin-top:.8vh}
+body.conris #tv{opacity:0;pointer-events:none;transform:translate(-50%,120%)}
 </style>
 </head>
 <body>
@@ -68,6 +82,7 @@ body{cursor:none}
   <h2>♪ Musica della serata</h2>
   <iframe src="https://open.spotify.com/embed/playlist/4cdjKNQLk31yHunyHjpp8k?utm_source=generator&theme=0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" title="Playlist Spotify"></iframe>
 </div>
+<div id="ris"></div>
 <div id="msg"><div id="msgbox"><div id="msgtit">★ Messaggio per gli ospiti ★</div><div id="msgtxt"></div><div id="msgbar"></div></div></div>
 <script>
 const $ = s => document.querySelector(s);
@@ -139,9 +154,36 @@ const $ = s => document.querySelector(s);
     box.classList.add('on');
     clearTimeout(timer); timer = setTimeout(nascondi, resta);
   }
+  let ultima = '';
+  function riga(x, tot) {
+    let c = '';
+    if (x.premio) c = x.premio.length
+      ? `<div class="box gold">${x.premio.map(p => `<div><b>${p.nome}</b><small> — ${p.val}</small></div>`).join('')}${x.premio.length > 1 ? '<small class="ex">ex aequo</small>' : ''}</div>`
+      : '<div class="box dim">—</div>';
+    else if (x.top) {
+      const cls = x.vera === undefined ? '' : x.esatta ? 'ok' : 'ko';
+      c = `<div class="box ${cls}">${x.top.length ? x.top.map(p => `<div>${p.t}<small> — ${p.n} voti</small></div>`).join('') : '—'}` +
+        (x.vera !== undefined ? `<div class="vera">Risposta esatta: <b>${x.vera}</b> · indovinato da ${x.indovinati} su ${tot}</div>` : '') + '</div>';
+    }
+    return `<div class="riga"><div class="cat">${x.cat}</div>${c}</div>`;
+  }
+  function risultati(r) {  // schermata dei risultati, guidata dai comandi dalla pagina messaggi
+    const el = $('#ris'), on = r.fase > 0 && r.ris;
+    document.body.classList.toggle('conris', !!on);
+    if (!on) { el.classList.remove('on'); ultima = ''; return; }
+    const h = JSON.stringify(r.ris);
+    if (h !== ultima) {
+      ultima = h;
+      el.innerHTML = `<div id="ristit">Risultati della serata</div><div id="risrows">${r.ris.righe.map(x => riga(x, r.ris.tot)).join('')}</div><div id="risfoot">${r.ris.tot} schede d'accusa ricevute</div>`;
+    }
+    el.classList.add('on');
+    let s = 1; el.style.setProperty('--s', 1);  // riduce i caratteri finché tutto sta a schermo
+    while (el.scrollHeight > el.clientHeight + 1 && s > .45) { s -= .05; el.style.setProperty('--s', s.toFixed(2)); }
+  }
   async function poll() {
     try {
       const r = await (await fetch(url + '?a=leggi&t=' + Date.now())).json(), m = r.msg;
+      risultati(r);
       if (!m || m.id === visto) return;
       visto = m.id;
       const resta = m.dur * 1000 - (r.ora - m.id);  // quanto manca alla fine del messaggio
