@@ -85,10 +85,12 @@ async function init() {
   const m = location.hash.slice(1).match(/^(p\d+)\.([a-z0-9]+)$/i);  // link personale: #p9.abcdef
   if (m) {
     history.replaceState(null, '', location.pathname + location.search);  // toglie la password dall'indirizzo
-    localStorage.removeItem('cdd');
+    let cur = {};
+    try { cur = JSON.parse(localStorage.getItem('cdd') || '{}'); } catch (e) {}
+    const stesso = cur.id === m[1] && cur.pw === norm(m[2]);  // già dentro con questo personaggio: niente nuovo invito
     try {
-      localStorage.setItem('cdd', JSON.stringify({id: m[1], pw: norm(m[2])}));
-      await enter(m[1], norm(m[2]), 'Accesso con link personale'); return;
+      if (!stesso) localStorage.setItem('cdd', JSON.stringify({id: m[1], pw: norm(m[2])}));
+      await enter(m[1], norm(m[2]), stesso ? 'Riapertura del sito' : 'Accesso con link personale'); return;
     } catch (e) { localStorage.removeItem('cdd'); }
   }
   const s = localStorage.getItem('cdd');
