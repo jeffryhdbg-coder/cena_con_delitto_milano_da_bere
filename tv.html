@@ -67,15 +67,17 @@ body{cursor:none}
 .box.gold{border-color:#2dff8a;background:rgba(45,255,138,.22);box-shadow:0 0 26px #2dff8a}
 .box.dim{opacity:.5}
 #risfoot{text-align:center;color:var(--mut);font-size:1.8vh;margin-top:.8vh}
-#docov{position:fixed;inset:0;z-index:18;background:rgba(13,6,32,.96);display:none;align-items:center;justify-content:center;padding:3.5vh 5vw}
+#docov{position:fixed;inset:0;z-index:18;background:rgba(13,6,32,.97);display:none;align-items:center;justify-content:center;padding:2vh 2.4vw}
 #docov.on{display:flex}
-#doccard{width:min(1280px,92vw);max-height:92vh;overflow-y:auto;background:#fbf9ff;color:#141024;border:4px solid var(--cyan);border-radius:20px;box-shadow:0 0 40px rgba(39,232,255,.55);padding:3.2vh 4vw;font-family:Georgia,serif;font-size:clamp(1.25rem,2.1vw,2.1rem);line-height:1.45}
-#doccard h1,#doccard h2,#doccard h3{font-family:system-ui,sans-serif;color:#1e1238;margin:.4em 0 .35em}
-#doccard h1{font-size:1.35em;border-bottom:3px solid var(--pink);padding-bottom:.2em}
-#doccard h2{font-size:1.1em;color:#5a1e8a}
-#doccard p{margin:.55em 0}
+#doccard{width:min(95vw,1760px);height:95vh;overflow:hidden;box-sizing:border-box;background:#fbf9ff;color:#141024;border:4px solid var(--cyan);border-radius:20px;box-shadow:0 0 42px rgba(39,232,255,.55);padding:2.2vh 3vw;font-family:Georgia,serif;line-height:1.35;display:flex;flex-direction:column;justify-content:center}
+#docinner{width:100%}
+#doccard h1,#doccard h2,#doccard h3{font-family:system-ui,sans-serif;color:#1e1238;margin:.35em 0 .22em;break-after:avoid}
+#doccard h1{font-size:1.32em;border-bottom:3px solid var(--pink);padding-bottom:.16em;margin-top:0}
+#doccard h2{font-size:1.08em;color:#5a1e8a}
+#doccard p,#doccard li{margin:.32em 0;break-inside:avoid}
+#doccard ul{margin:.25em 0;padding-left:1.3em}
 body.condoc #tv{opacity:0;pointer-events:none;transform:translate(-50%,120%)}
-#sndBtn{position:fixed;top:14px;right:16px;z-index:30;width:auto;padding:8px 14px;border-radius:999px;background:rgba(13,6,32,.75);border:1px solid var(--cyan);color:var(--cyan);font-size:.85rem;cursor:pointer;opacity:.75;transition:opacity .2s}
+#sndBtn{position:fixed;top:14px;right:16px;z-index:30;width:auto;padding:8px 14px;border-radius:999px;background:rgba(13,6,32,.78);border:2px solid var(--cyan);color:var(--cyan);font-size:.9rem;font-weight:700;cursor:pointer;opacity:.85;transition:opacity .2s}
 #sndBtn:hover{opacity:1}
 body.conris #tv{opacity:0;pointer-events:none;transform:translate(-50%,120%)}
 </style>
@@ -93,7 +95,7 @@ body.conris #tv{opacity:0;pointer-events:none;transform:translate(-50%,120%)}
   <iframe src="https://open.spotify.com/embed/playlist/4cdjKNQLk31yHunyHjpp8k?utm_source=generator&theme=0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" title="Playlist Spotify"></iframe>
 </div>
 <div id="ris"></div>
-<div id="docov"><div id="doccard"></div></div>
+<div id="docov"><div id="doccard"><div id="docinner"></div></div></div>
 <button id="sndBtn" title="Attiva o disattiva effetto sonoro">🔇 Attiva audio</button>
 <div id="msg"><div id="msgbox"><div id="msgtit">★ Messaggio per gli ospiti ★</div><div id="msgtxt"></div><div id="msgbar"></div></div></div>
 <script>
@@ -150,40 +152,131 @@ const $ = s => document.querySelector(s);
 })();
 
 
-// ---- effetto sonoro synth anni '80 (Web Audio API, senza file esterni)
-let audioCtx = null, audioOn = false;
+// ---- motore audio synth anni '80 ad alto impatto (Web Audio API, senza file esterni)
+let audioCtx = null, audioBus = null, echoIn = null, audioOn = false;
 const sndBtn = $('#sndBtn');
+
 function initAudio() {
-  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const comp = audioCtx.createDynamicsCompressor();
+    comp.threshold.value = -16; comp.knee.value = 18; comp.ratio.value = 6;
+    comp.attack.value = 0.003; comp.release.value = 0.16;
+    const master = audioCtx.createGain();
+    master.gain.value = 0.88;
+    comp.connect(master); master.connect(audioCtx.destination);
+    audioBus = comp;
+
+    // Echo anni '80 (delay con feedback filtrato)
+    const dly = audioCtx.createDelay(1.0); dly.delayTime.value = 0.185;
+    const fb = audioCtx.createGain(); fb.gain.value = 0.34;
+    const lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600;
+    const wet = audioCtx.createGain(); wet.gain.value = 0.36;
+    dly.connect(lp); lp.connect(fb); fb.connect(dly);
+    lp.connect(wet); wet.connect(comp);
+    echoIn = dly;
+  }
   if (audioCtx.state === 'suspended') audioCtx.resume();
   audioOn = true;
   sndBtn.textContent = '🔊 Audio ON';
 }
+
 sndBtn.onclick = e => {
   e.stopPropagation();
   if (!audioOn) { initAudio(); suona('msg'); }
   else { audioOn = false; sndBtn.textContent = '🔇 Audio OFF'; }
 };
 window.addEventListener('pointerdown', () => { if (!audioCtx) initAudio(); }, {once: true});
+
 function suona(tipo) {
   if (!audioOn || !audioCtx) return;
   if (audioCtx.state === 'suspended') audioCtx.resume();
-  const now = audioCtx.currentTime;
-  const note = (freq, start, dur, wave = 'triangle', vol = 0.16) => {
-    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-    o.type = wave; o.frequency.setValueAtTime(freq, now + start);
-    g.gain.setValueAtTime(0.0001, now + start);
-    g.gain.exponentialRampToValueAtTime(vol, now + start + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
-    o.connect(g); g.connect(audioCtx.destination);
-    o.start(now + start); o.stop(now + start + dur + 0.03);
+  const now = audioCtx.currentTime + 0.02;
+
+  // Synth brass anni '80 (doppio sawtooth scordato + sub square + sweep filtro risonante)
+  const brass = (freq, st, dur, vol = 0.34, bright = 4600) => {
+    const flt = audioCtx.createBiquadFilter();
+    flt.type = 'lowpass'; flt.Q.value = 3.2;
+    flt.frequency.setValueAtTime(320, now + st);
+    flt.frequency.exponentialRampToValueAtTime(bright, now + st + 0.045);
+    flt.frequency.exponentialRampToValueAtTime(1400, now + st + dur);
+
+    const env = audioCtx.createGain();
+    env.gain.setValueAtTime(0.0001, now + st);
+    env.gain.linearRampToValueAtTime(vol, now + st + 0.018);
+    env.gain.setValueAtTime(vol * 0.85, now + st + Math.max(0.03, dur * 0.72));
+    env.gain.exponentialRampToValueAtTime(0.0001, now + st + dur + 0.08);
+
+    flt.connect(env); env.connect(audioBus); env.connect(echoIn);
+
+    [-8, 8].forEach(cents => {
+      const o = audioCtx.createOscillator();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(freq, now + st); o.detune.value = cents;
+      o.connect(flt); o.start(now + st); o.stop(now + st + dur + 0.1);
+    });
+    const sub = audioCtx.createOscillator(), sg = audioCtx.createGain();
+    sub.type = 'square'; sub.frequency.setValueAtTime(freq / 2, now + st); sg.gain.value = 0.25;
+    sub.connect(sg); sg.connect(flt); sub.start(now + st); sub.stop(now + st + dur + 0.1);
   };
+
+  // Campana FM stile Yamaha DX7 (1986) brillante e penetrante
+  const bell = (freq, st, dur, vol = 0.32) => {
+    const car = audioCtx.createOscillator(), mod = audioCtx.createOscillator();
+    const modG = audioCtx.createGain(), env = audioCtx.createGain();
+    car.type = 'sine'; car.frequency.setValueAtTime(freq, now + st);
+    mod.type = 'sine'; mod.frequency.setValueAtTime(freq * 3.0, now + st);
+    modG.gain.setValueAtTime(freq * 2.8, now + st);
+    modG.gain.exponentialRampToValueAtTime(1, now + st + dur * 0.65);
+    env.gain.setValueAtTime(0.0001, now + st);
+    env.gain.linearRampToValueAtTime(vol, now + st + 0.008);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + st + dur);
+    mod.connect(modG); modG.connect(car.frequency);
+    car.connect(env); env.connect(audioBus); env.connect(echoIn);
+    car.start(now + st); mod.start(now + st);
+    car.stop(now + st + dur + 0.05); mod.stop(now + st + dur + 0.05);
+  };
+
+  // Cassa elettronica anni '80 (impatto immediato attira-attenzione)
+  const kick = (st, vol = 0.55) => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(160, now + st);
+    o.frequency.exponentialRampToValueAtTime(42, now + st + 0.13);
+    g.gain.setValueAtTime(vol, now + st);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + st + 0.18);
+    o.connect(g); g.connect(audioBus);
+    o.start(now + st); o.stop(now + st + 0.2);
+  };
+
   if (tipo === 'fase') {
-    [[523.25, 0, .22], [659.25, .1, .22], [783.99, .2, .25], [1046.5, .3, .45]].forEach(([f, s, d]) => note(f, s, d, 'triangle', .18));
+    // Fanfara vittoriosa stile Quiz TV / Arcade anni '80
+    kick(0, 0.55); kick(0.18, 0.45); kick(0.36, 0.6);
+    [[523.25, 0.00, 0.12], [659.25, 0.08, 0.12], [783.99, 0.16, 0.12], [987.77, 0.24, 0.12]]
+      .forEach(([f, s, d]) => { brass(f, s, d, 0.26, 5200); bell(f * 2, s, 0.28, 0.2); });
+    [261.63, 392.00, 523.25, 659.25, 783.99, 1046.50].forEach(f => brass(f, 0.36, 0.85, 0.22, 5600));
+    bell(1567.98, 0.38, 0.75, 0.26); bell(2093.00, 0.48, 0.9, 0.24);
   } else if (tipo === 'doc') {
-    [[440, 0, .25], [659.25, .14, .4]].forEach(([f, s, d]) => note(f, s, d, 'sine', .18));
+    // Jingle Poliziottesco / Miami Vice per apertura Busta Scientifica
+    kick(0.00, 0.65); kick(0.28, 0.55); kick(0.56, 0.65);
+    brass(293.66, 0.00, 0.14, 0.32, 4200); // D4
+    brass(440.00, 0.14, 0.14, 0.32, 4400); // A4
+    brass(466.16, 0.28, 0.14, 0.34, 4800); // Bb4
+    brass(440.00, 0.42, 0.14, 0.32, 4400); // A4
+    [146.83, 293.66, 349.23, 440.00, 587.33].forEach(f => brass(f, 0.56, 0.9, 0.22, 5000));
+    bell(880.00, 0.56, 0.5, 0.26); bell(1174.66, 0.70, 0.85, 0.28);
   } else {
-    [[880, 0, .18], [1108.73, .11, .22], [1318.5, .22, .35]].forEach(([f, s, d]) => note(f, s, d, 'triangle', .15));
+    // Segnale "Edizione Straordinaria 1986" super attira-attenzione per i messaggi TV!
+    kick(0.00, 0.55); kick(0.24, 0.50); kick(0.48, 0.60);
+    bell(1318.51, 0.00, 0.30, 0.34); // E6
+    bell(987.77,  0.11, 0.25, 0.28); // B5
+    bell(1318.51, 0.22, 0.30, 0.34); // E6
+    bell(1567.98, 0.33, 0.32, 0.36); // G6
+    brass(659.25, 0.00, 0.11, 0.26, 5200);
+    brass(493.88, 0.11, 0.11, 0.26, 5000);
+    brass(659.25, 0.22, 0.11, 0.28, 5400);
+    brass(783.99, 0.33, 0.13, 0.30, 5600);
+    [329.63, 415.30, 493.88, 659.25].forEach(f => brass(f, 0.48, 0.68, 0.24, 5400));
+    bell(1975.53, 0.48, 0.85, 0.28);
   }
 }
 
@@ -197,13 +290,43 @@ async function apriBin(file, pw) {
   return JSON.parse(new TextDecoder().decode(dec));
 }
 
+// ---- adattamento automatico del documento proiettato: TUTTO visibile a schermo senza mai scorrere
+const docov = $('#docov'), doccard = $('#doccard'), docinner = $('#docinner');
+function fitDoc() {
+  if (!docov.classList.contains('on')) return;
+  const bestForCols = cols => {
+    docinner.style.columnCount = String(cols);
+    docinner.style.columnGap = cols > 1 ? '3vw' : '0';
+    let lo = 9, hi = 46, ok = 9;
+    for (let i = 0; i < 14; i++) {
+      const mid = (lo + hi) / 2;
+      doccard.style.fontSize = mid.toFixed(2) + 'px';
+      if (doccard.scrollHeight <= doccard.clientHeight + 1 && doccard.scrollWidth <= doccard.clientWidth + 1) {
+        ok = mid; lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return ok;
+  };
+  let s1 = bestForCols(1), bestCols = 1, bestSize = s1;
+  if (s1 < 22 && window.innerWidth >= 900) {
+    const s2 = bestForCols(2);
+    if (s2 > s1 + 1.5) { bestCols = 2; bestSize = s2; }
+  }
+  docinner.style.columnCount = String(bestCols);
+  docinner.style.columnGap = bestCols > 1 ? '3vw' : '0';
+  doccard.style.fontSize = Math.max(9, bestSize - 0.6).toFixed(2) + 'px';
+}
+window.addEventListener('resize', fitDoc);
+
 // ---- messaggi, risultati e proiezione buste dalla pagina messaggi.html
 (async function () {
   let url = '', idx = null;
   try { url = (await (await fetch('reveal.json?t=' + Date.now())).json())._log || ''; } catch (e) {}
   try { idx = await (await fetch('index.json?t=' + Date.now())).json(); } catch (e) {}
   if (!url) return;
-  const box = $('#msg'), txt = $('#msgtxt'), bar = $('#msgbar'), docov = $('#docov'), doccard = $('#doccard');
+  const box = $('#msg'), txt = $('#msgtxt'), bar = $('#msgbar');
   let timer, visto = 0, firstPoll = true, lastFase = 0, lastDocId = 0;
   const nascondi = () => box.classList.remove('on');
   function mostra(m, resta) {
@@ -254,9 +377,11 @@ async function apriBin(file, pw) {
     if (!c) return;
     try {
       const d = await apriBin(c.f, tvdoc.key);
-      doccard.innerHTML = d.html;
+      docinner.innerHTML = d.html;
       docov.classList.add('on');
       document.body.classList.add('condoc');
+      fitDoc();
+      requestAnimationFrame(fitDoc);
       if (!firstPoll) suona('doc');
       lastDocId = tvdoc.id;
     } catch (e) {}

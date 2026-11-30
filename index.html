@@ -221,6 +221,9 @@ function mostraForm(dom, tk, vals) {
     ${sel('q4', '4. ' + dom.q4.titolo + ' (1 punto)', dom.q4.sotto, dom.q4.opz)}
     ${sel('perf', '5. Best Performance', 'Chi ha recitato meglio stasera? (non puoi votare te stesso)', gioc(altri))}
     ${sel('cost', '6. Best Costume', 'Chi aveva il costume più bello? (non puoi votare te stesso)', gioc(altri))}
+    <div class="card"><h2>Patrimonio finale in Lire</h2>
+      <p class="mut">Quanto denaro di gioco (in banconote cartacee) hai accumulato a fine cena.</p>
+      <input id="pat" type="number" inputmode="numeric" min="0" placeholder="es. 12000000"></div>
     <div class="card"><div class="err" id="ferr"></div><button id="invia">Invia la scheda</button>
       <button id="annulla" class="s">← Torna ai documenti</button></div>`;
   if (vals) for (const k in vals) { const x = $('#' + k); if (x) x.value = vals[k]; }
@@ -228,7 +231,8 @@ function mostraForm(dom, tk, vals) {
   $('#invia').onclick = () => {
     const r = {};
     ['q1', 'q2', 'q3', 'q4', 'perf', 'cost'].forEach(k => { r[k] = $('#' + k).value; });
-    if (Object.values(r).some(v => v === '')) { $('#ferr').textContent = 'Rispondi a tutte le domande.'; return; }
+    r.pat = $('#pat').value;
+    if (Object.values(r).some(v => v === '')) { $('#ferr').textContent = 'Rispondi a tutte le domande e scrivi il patrimonio.'; return; }
     app.querySelectorAll('select,input').forEach(x => { x.disabled = true; });
     $('#invia').parentElement.innerHTML = `<p><b>Sei sicuro di voler inviare?</b> Dopo l'invio non potrai più modificare le risposte.</p>
       <div class="err" id="ferr"></div><button id="conf">Conferma e invia</button><button id="ind" class="s">Torna indietro e modifica</button>`;
