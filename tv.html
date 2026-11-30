@@ -64,9 +64,19 @@ body{cursor:none}
 .box small{opacity:.8;font-size:.65em}.vera{font-size:.7em;margin-top:.3vh}.ex{display:block;color:#ffe14d}
 .box.ok{border-color:#2dff8a;background:rgba(45,255,138,.22);box-shadow:0 0 26px #2dff8a}
 .box.ko{border-color:#ff4d6d;background:rgba(255,77,109,.22);box-shadow:0 0 26px #ff4d6d}
-.box.gold{border-color:#ffe14d;background:rgba(255,225,77,.13);box-shadow:0 0 26px #ffe14d}
+.box.gold{border-color:#2dff8a;background:rgba(45,255,138,.22);box-shadow:0 0 26px #2dff8a}
 .box.dim{opacity:.5}
 #risfoot{text-align:center;color:var(--mut);font-size:1.8vh;margin-top:.8vh}
+#docov{position:fixed;inset:0;z-index:18;background:rgba(13,6,32,.96);display:none;align-items:center;justify-content:center;padding:3.5vh 5vw}
+#docov.on{display:flex}
+#doccard{width:min(1280px,92vw);max-height:92vh;overflow-y:auto;background:#fbf9ff;color:#141024;border:4px solid var(--cyan);border-radius:20px;box-shadow:0 0 40px rgba(39,232,255,.55);padding:3.2vh 4vw;font-family:Georgia,serif;font-size:clamp(1.25rem,2.1vw,2.1rem);line-height:1.45}
+#doccard h1,#doccard h2,#doccard h3{font-family:system-ui,sans-serif;color:#1e1238;margin:.4em 0 .35em}
+#doccard h1{font-size:1.35em;border-bottom:3px solid var(--pink);padding-bottom:.2em}
+#doccard h2{font-size:1.1em;color:#5a1e8a}
+#doccard p{margin:.55em 0}
+body.condoc #tv{opacity:0;pointer-events:none;transform:translate(-50%,120%)}
+#sndBtn{position:fixed;top:14px;right:16px;z-index:30;width:auto;padding:8px 14px;border-radius:999px;background:rgba(13,6,32,.75);border:1px solid var(--cyan);color:var(--cyan);font-size:.85rem;cursor:pointer;opacity:.75;transition:opacity .2s}
+#sndBtn:hover{opacity:1}
 body.conris #tv{opacity:0;pointer-events:none;transform:translate(-50%,120%)}
 </style>
 </head>
@@ -83,6 +93,8 @@ body.conris #tv{opacity:0;pointer-events:none;transform:translate(-50%,120%)}
   <iframe src="https://open.spotify.com/embed/playlist/4cdjKNQLk31yHunyHjpp8k?utm_source=generator&theme=0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" title="Playlist Spotify"></iframe>
 </div>
 <div id="ris"></div>
+<div id="docov"><div id="doccard"></div></div>
+<button id="sndBtn" title="Attiva o disattiva effetto sonoro">🔇 Attiva audio</button>
 <div id="msg"><div id="msgbox"><div id="msgtit">★ Messaggio per gli ospiti ★</div><div id="msgtxt"></div><div id="msgbar"></div></div></div>
 <script>
 const $ = s => document.querySelector(s);
@@ -138,18 +150,66 @@ const $ = s => document.querySelector(s);
 })();
 
 
-// ---- messaggi scritti dal telefono (pagina messaggi.html): restano a schermo per il tempo scelto, poi spariscono
+// ---- effetto sonoro synth anni '80 (Web Audio API, senza file esterni)
+let audioCtx = null, audioOn = false;
+const sndBtn = $('#sndBtn');
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  audioOn = true;
+  sndBtn.textContent = '🔊 Audio ON';
+}
+sndBtn.onclick = e => {
+  e.stopPropagation();
+  if (!audioOn) { initAudio(); suona('msg'); }
+  else { audioOn = false; sndBtn.textContent = '🔇 Audio OFF'; }
+};
+window.addEventListener('pointerdown', () => { if (!audioCtx) initAudio(); }, {once: true});
+function suona(tipo) {
+  if (!audioOn || !audioCtx) return;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const now = audioCtx.currentTime;
+  const note = (freq, start, dur, wave = 'triangle', vol = 0.16) => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = wave; o.frequency.setValueAtTime(freq, now + start);
+    g.gain.setValueAtTime(0.0001, now + start);
+    g.gain.exponentialRampToValueAtTime(vol, now + start + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(now + start); o.stop(now + start + dur + 0.03);
+  };
+  if (tipo === 'fase') {
+    [[523.25, 0, .22], [659.25, .1, .22], [783.99, .2, .25], [1046.5, .3, .45]].forEach(([f, s, d]) => note(f, s, d, 'triangle', .18));
+  } else if (tipo === 'doc') {
+    [[440, 0, .25], [659.25, .14, .4]].forEach(([f, s, d]) => note(f, s, d, 'sine', .18));
+  } else {
+    [[880, 0, .18], [1108.73, .11, .22], [1318.5, .22, .35]].forEach(([f, s, d]) => note(f, s, d, 'triangle', .15));
+  }
+}
+
+// ---- decifratura buste (stesso schema di index.html)
+async function apriBin(file, pw) {
+  const b = new Uint8Array(await (await fetch(file + '?t=' + Date.now())).arrayBuffer());
+  const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  const k = await crypto.subtle.deriveKey({name: 'PBKDF2', salt: b.slice(0, 16), iterations: 150000, hash: 'SHA-256'},
+    km, {name: 'AES-GCM', length: 256}, false, ['decrypt']);
+  const dec = await crypto.subtle.decrypt({name: 'AES-GCM', iv: b.slice(16, 28)}, k, b.slice(28));
+  return JSON.parse(new TextDecoder().decode(dec));
+}
+
+// ---- messaggi, risultati e proiezione buste dalla pagina messaggi.html
 (async function () {
-  let url = '';
+  let url = '', idx = null;
   try { url = (await (await fetch('reveal.json?t=' + Date.now())).json())._log || ''; } catch (e) {}
+  try { idx = await (await fetch('index.json?t=' + Date.now())).json(); } catch (e) {}
   if (!url) return;
-  const box = $('#msg'), txt = $('#msgtxt'), bar = $('#msgbar');
-  let timer, visto = 0;
+  const box = $('#msg'), txt = $('#msgtxt'), bar = $('#msgbar'), docov = $('#docov'), doccard = $('#doccard');
+  let timer, visto = 0, firstPoll = true, lastFase = 0, lastDocId = 0;
   const nascondi = () => box.classList.remove('on');
   function mostra(m, resta) {
     txt.textContent = m.testo;
     bar.style.transition = 'none'; bar.style.width = (resta / (m.dur * 1000) * 100) + '%';
-    void bar.offsetWidth;  // forza il ricalcolo, poi la barra si svuota fino alla scomparsa
+    void bar.offsetWidth;
     bar.style.transition = `width ${resta}ms linear`; bar.style.width = '0%';
     box.classList.add('on');
     clearTimeout(timer); timer = setTimeout(nascondi, resta);
@@ -158,7 +218,7 @@ const $ = s => document.querySelector(s);
   function riga(x, tot) {
     let c = '';
     if (x.premio) c = x.premio.length
-      ? `<div class="box gold">${x.premio.map(p => `<div><b>${p.nome}</b><small> — ${p.val}</small></div>`).join('')}${x.premio.length > 1 ? '<small class="ex">ex aequo</small>' : ''}</div>`
+      ? `<div class="box ok">${x.premio.map(p => `<div><b>${p.nome}</b><small> — ${p.val}</small></div>`).join('')}${x.premio.length > 1 ? '<small class="ex">ex aequo</small>' : ''}</div>`
       : '<div class="box dim">—</div>';
     else if (x.top) {
       const cls = x.vera === undefined ? '' : x.esatta ? 'ok' : 'ko';
@@ -167,30 +227,57 @@ const $ = s => document.querySelector(s);
     }
     return `<div class="riga"><div class="cat">${x.cat}</div>${c}</div>`;
   }
-  function risultati(r) {  // schermata dei risultati, guidata dai comandi dalla pagina messaggi
+  function risultati(r) {
     const el = $('#ris'), on = r.fase > 0 && r.ris;
     document.body.classList.toggle('conris', !!on);
-    if (!on) { el.classList.remove('on'); ultima = ''; return; }
+    if (!on) { el.classList.remove('on'); ultima = ''; lastFase = 0; return; }
+    if (!firstPoll && r.fase !== lastFase) suona('fase');
+    lastFase = r.fase;
     const h = JSON.stringify(r.ris);
     if (h !== ultima) {
       ultima = h;
       el.innerHTML = `<div id="ristit">Risultati della serata</div><div id="risrows">${r.ris.righe.map(x => riga(x, r.ris.tot)).join('')}</div><div id="risfoot">${r.ris.tot} schede d'accusa ricevute</div>`;
     }
     el.classList.add('on');
-    let s = 1; el.style.setProperty('--s', 1);  // riduce i caratteri finché tutto sta a schermo
+    let s = 1; el.style.setProperty('--s', 1);
     while (el.scrollHeight > el.clientHeight + 1 && s > .45) { s -= .05; el.style.setProperty('--s', s.toFixed(2)); }
+  }
+  async function proietta(tvdoc) {
+    if (!tvdoc || !tvdoc.doc || !tvdoc.key || !idx) {
+      docov.classList.remove('on');
+      document.body.classList.remove('condoc');
+      lastDocId = 0;
+      return;
+    }
+    if (tvdoc.id === lastDocId) return;
+    const c = idx.common.find(x => x.id === tvdoc.doc);
+    if (!c) return;
+    try {
+      const d = await apriBin(c.f, tvdoc.key);
+      doccard.innerHTML = d.html;
+      docov.classList.add('on');
+      document.body.classList.add('condoc');
+      if (!firstPoll) suona('doc');
+      lastDocId = tvdoc.id;
+    } catch (e) {}
   }
   async function poll() {
     try {
       const r = await (await fetch(url + '?a=leggi&t=' + Date.now())).json(), m = r.msg;
       risultati(r);
-      if (!m || m.id === visto) return;
-      visto = m.id;
-      const resta = m.dur * 1000 - (r.ora - m.id);  // quanto manca alla fine del messaggio
-      if (m.testo && resta > 1500) mostra(m, resta); else { clearTimeout(timer); nascondi(); }
+      await proietta(r.tvdoc);
+      if (m && m.id !== visto) {
+        visto = m.id;
+        const resta = m.dur * 1000 - (r.ora - m.id);
+        if (m.testo && resta > 1500) {
+          mostra(m, resta);
+          if (!firstPoll) suona('msg');
+        } else { clearTimeout(timer); nascondi(); }
+      }
+      firstPoll = false;
     } catch (e) {}
   }
-  poll(); setInterval(poll, 3000);
+  poll(); setInterval(poll, 2500);
 })();
 </script>
 </body>

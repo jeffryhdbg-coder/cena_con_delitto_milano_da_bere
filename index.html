@@ -39,12 +39,8 @@ h2{color:var(--cyan);font-size:.95rem;letter-spacing:.1em;text-transform:upperca
 #music button{width:36px;height:36px;padding:0;margin:0;border-radius:50%;background:transparent;border:1px solid var(--cyan);color:var(--cyan);font-size:1.1rem}
 #music button.on{background:var(--cyan);color:#120a24}
 #music input{width:80px;margin:0;padding:0;border:0;background:transparent;accent-color:var(--pink)}
-.saldo{font:700 2.3rem/1.1 Impact,sans-serif;color:#ffe14d;margin:.2em 0;text-shadow:0 0 10px rgba(255,225,77,.5)}
-.nota{width:100%;max-width:420px;display:block;margin:12px auto;filter:drop-shadow(0 0 14px rgba(45,255,138,.55))}
-#lirePop{position:fixed;inset:0;z-index:40;background:rgba(13,6,32,.985);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}
 .popbox{max-width:460px;text-align:center}.sub2{color:var(--cyan);letter-spacing:.2em;text-transform:uppercase;font-size:.85rem}
 .t2{font-size:1.4rem;margin:.4em 0;color:#fff;text-transform:none;letter-spacing:0}.h3{font-size:.95rem;margin:14px 0 2px;color:var(--txt)}
-.toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:50;background:rgba(13,6,32,.96);border:2px solid #2dff8a;box-shadow:0 0 16px #2dff8a;border-radius:14px;padding:12px 16px;max-width:92vw}
 .pos{color:#2dff8a}.neg{color:#ff6b8a}.ch2{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.ch2 button{width:auto;margin:0;padding:8px 12px;font-weight:400}
 #wSt button{width:auto;margin:6px 6px 0 0;padding:8px 14px}
 </style>
@@ -150,12 +146,10 @@ function showDocs() {
   const inv = me.docs.filter(d => d.invite), mine = me.docs.filter(d => !d.invite);
   const rows = l => l.map(d => row(d.title, `data-f="${d.f}" data-k="me"`)).join('');
   app.innerHTML = `<h2 class="hi">Benvenuto, ${me.p.name}</h2>
-    <div id="wallet"></div>
     <div class="card"><h2>Invito alla serata</h2>${rows(inv)}</div>
     <div class="card"><h2>I tuoi documenti riservati</h2><p class="mut">Sono solo per te. Non mostrarli a nessuno!</p>${rows(mine)}</div>
     <div id="common"></div><div id="view" hidden></div>`;
   renderCommon();
-  portafoglio(); lire();
   window.scrollTo(0, 0);
 }
 
@@ -165,12 +159,20 @@ const row = (t, a) => `<div class="doc"><span>${t}</span><span>
 
 async function refresh() {
   try { reveal = await (await get('reveal.json', true)).json(); logUrl = reveal._log || logUrl; } catch (e) {}
+  if (logUrl) {
+    try {
+      const d = await (await fetch(`${logUrl}?a=docs&t=${Date.now()}`)).json();
+      if (d && d.ok && d.keys) {
+        idx.common.forEach(c => { delete reveal[c.id]; });
+        Object.assign(reveal, d.keys);
+      }
+    } catch (e) {}
+  }
   const st = JSON.parse(localStorage.getItem('cdd') || '{}');
   if (st.e !== undefined && ((reveal._reset || 0) > st.e || (reveal['_reset_' + me.p.id] || 0) > st.e2)) {
     localStorage.removeItem('cdd'); location.reload(); return;  // azzerato dall'organizzatore
   }
   renderCommon();
-  lire();
 }
 
 function renderCommon() {
@@ -190,99 +192,6 @@ function renderCommon() {
 }
 
 
-// ---------- Lire: portafoglio digitale ----------
-let W = null, ultimoN = null;
-const fmt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-const esc = t => String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-const tokenMio = async () => me.tk || (me.tk = (await sha(`tok|${me.p.id}|${me.pw}`)).slice(0, 16));
-const banconota = v => `<svg viewBox="0 0 420 200" class="nota" role="img" aria-label="Banconota da ${fmt(v)} Lire">
-  <defs><linearGradient id="gn" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d4ecd9"/><stop offset=".5" stop-color="#9fd1ab"/><stop offset="1" stop-color="#6fb487"/></linearGradient></defs>
-  <rect x="4" y="4" width="412" height="192" rx="12" fill="url(#gn)" stroke="#2f6b46" stroke-width="3"/>
-  <rect x="14" y="14" width="392" height="172" rx="8" fill="none" stroke="#2f6b46" stroke-width="1.5" stroke-dasharray="4 3"/>
-  <circle cx="335" cy="100" r="62" fill="none" stroke="#2f6b46" stroke-width="2" opacity=".45"/><circle cx="335" cy="100" r="44" fill="none" stroke="#2f6b46" stroke-width="2" opacity=".45"/>
-  <text x="335" y="108" text-anchor="middle" font-family="Georgia,serif" font-size="30" font-weight="700" fill="#2f6b46" opacity=".6">£</text>
-  <text x="30" y="52" font-family="Georgia,serif" font-size="22" font-weight="700" fill="#1d4d31">BANCA D'ITALIA</text>
-  <text x="30" y="118" font-family="Impact,sans-serif" font-size="44" fill="#1d4d31">£ ${fmt(v)}</text>
-  <text x="30" y="150" font-family="Georgia,serif" font-size="15" fill="#1d4d31">LIRE ITALIANE</text>
-  <text x="30" y="178" font-family="Georgia,serif" font-style="italic" font-size="12" fill="#1d4d31">Serie Speciale Milano da Bere — Anno 1986</text></svg>`;
-function toast(h) { const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = h; document.body.appendChild(t); setTimeout(() => t.remove(), 8000); }
-
-async function lire() {
-  if (!logUrl || !me) return W;
-  let r;
-  try { r = await (await fetch(`${logUrl}?a=lire&id=${me.p.id}&tk=${await tokenMio()}&t=${Date.now()}`)).json(); } catch (e) { return W; }
-  if (!r.ok || !r.attive) { W = null; return null; }
-  W = r;
-  const maxN = Math.max(0, ...r.movimenti.map(m => m.n));
-  if (ultimoN === null) ultimoN = maxN;
-  else {
-    r.movimenti.filter(m => m.n > ultimoN && m.dir === 'in' && m.tipo === 'scambio').forEach(m =>
-      toast(`💶 Hai ricevuto <b>Lire ${fmt(m.v)}</b> da ${esc(m.altro)}${m.nota ? ' — «' + esc(m.nota) + '»' : ''}`));
-    ultimoN = maxN;
-  }
-  if (r.nuovo) splash(r);
-  portafoglio();
-  return r;
-}
-
-function splash(r) {  // al primo accesso dopo "Distribuisci le Lire"
-  const d = document.createElement('div'); d.id = 'lirePop';
-  d.innerHTML = `<div class="popbox"><div class="sub2">★ Sono iniziate le danze! ★</div>${banconota(r.iniziali)}
-    <h2 class="t2">Ti sono state accreditate Lire ${fmt(r.iniziali)}</h2>
-    <p>Usale con astuzia: dal tuo portafoglio puoi scambiarle con gli altri ospiti per comprare segreti, silenzi e alleanze.</p>
-    <button id="lireOk">Vai al portafoglio</button></div>`;
-  document.body.appendChild(d);
-  $('#lireOk').onclick = () => { d.remove(); if (!$('#wallet')) showDocs(); else window.scrollTo(0, 0); };
-}
-
-function portafoglio() {
-  const el = $('#wallet');
-  if (!el || !W) return;
-  if (!el.firstChild) {
-    el.innerHTML = `<div class="card"><h2>Portafoglio</h2><div class="saldo" id="wSaldo"></div>
-      <div id="wForm"><h3 class="h3">Scambia Lire con un altro ospite</h3>
-      <select id="wTo"></select><input id="wV" type="number" inputmode="numeric" min="1" placeholder="Importo in Lire">
-      <div class="ch2"><button class="s" data-v="500000">+500.000</button><button class="s" data-v="1000000">+1.000.000</button><button class="s" data-v="2000000">+2.000.000</button></div>
-      <input id="wN" maxlength="80" placeholder="Per cosa? (facoltativo)"><button id="wGo">Invia Lire</button></div>
-      <div id="wSt" class="mut"></div><h3 class="h3">Movimenti</h3><div id="wMov"></div></div>`;
-    el.querySelectorAll('[data-v]').forEach(b => { b.onclick = () => { $('#wV').value = (+$('#wV').value || 0) + +b.dataset.v; }; });
-    $('#wGo').onclick = () => {
-      const to = $('#wTo').value, v = Math.round(+$('#wV').value), n = $('#wN').value.trim(), st = $('#wSt');
-      if (!to) { st.textContent = 'Scegli a chi inviare.'; return; }
-      if (!(v > 0)) { st.textContent = 'Scrivi un importo.'; return; }
-      if (v > W.saldo) { st.textContent = 'Non hai abbastanza Lire.'; return; }
-      const nome = W.partecipanti.find(p => p.id === to).nome;
-      st.innerHTML = `Inviare <b>Lire ${fmt(v)}</b> a <b>${esc(nome)}</b>?<br><button id="wOk">Conferma</button><button id="wNo" class="s">Annulla</button>`;
-      $('#wNo').onclick = () => { st.textContent = ''; };
-      $('#wOk').onclick = async () => {
-        $('#wOk').disabled = true;
-        try {
-          const r = await (await fetch(`${logUrl}?a=paga&id=${me.p.id}&tk=${await tokenMio()}&to=${to}&v=${v}&n=${encodeURIComponent(n)}&t=${Date.now()}`)).json();
-          if (r.ok) { st.textContent = `✓ Inviate Lire ${fmt(v)} a ${nome}.`; $('#wV').value = ''; $('#wN').value = ''; await lire(); }
-          else st.textContent = r.errore === 'saldo' ? 'Non hai abbastanza Lire.' : r.errore === 'chiuso' ? 'Gli scambi sono chiusi.' : 'Invio non riuscito.';
-        } catch (e) { st.textContent = 'Errore di rete: riprova.'; }
-      };
-    };
-  }
-  $('#wSaldo').textContent = 'Lire ' + fmt(W.saldo);
-  $('#wForm').hidden = W.chiuso;
-  if (W.chiuso && !$('#wSt').textContent) $('#wSt').textContent = 'Gli scambi sono chiusi.';
-  const sel = $('#wTo'), key = W.partecipanti.map(p => p.id).join(',');
-  if (sel.dataset.k !== key) {
-    const cur = sel.value;
-    sel.innerHTML = '<option value="">— a chi? —</option>' + [...W.partecipanti].sort((a, b) => a.nome.localeCompare(b.nome))
-      .map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join('');
-    sel.value = cur; sel.dataset.k = key;
-  }
-  $('#wMov').innerHTML = W.movimenti.length ? W.movimenti.map(m => `<div class="doc"><span>${m.dir === 'in' ? '▲ da' : '▼ a'} ${esc(m.altro)}${m.nota ? ` <small class="mut">«${esc(m.nota)}»</small>` : ''}</span>
-    <b class="${m.dir === 'in' ? 'pos' : 'neg'}">${m.dir === 'in' ? '+' : '−'}${fmt(m.v)}</b></div>`).join('') : '<p class="mut">Nessun movimento.</p>';
-}
-
-app.addEventListener('click', e => { if (e.target.closest('button[data-form]')) apriForm(); });
-
-const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', E.encode(s)))].map(x => x.toString(16).padStart(2, '0')).join('');
-const msg = t => `<div class="card"><p>${t}</p><button id="back" class="s">← Torna ai documenti</button></div>`;
-
 async function apriForm() {
   if (!logUrl) { alert('Scheda digitale non disponibile.'); return; }
   app.innerHTML = '<div class="card">Caricamento…</div>';
@@ -291,7 +200,6 @@ async function apriForm() {
   try {
     dom = await (await get('domande.json', true)).json();
     mio = await (await fetch(`${logUrl}?a=mio&id=${me.p.id}&tk=${tk}&t=${Date.now()}`)).json();
-    await lire();
   } catch (e) { app.innerHTML = msg('Non riesco a caricare la scheda. Riprova tra poco.'); $('#back').onclick = showDocs; return; }
   if (!mio.ok) app.innerHTML = msg('Accesso non riconosciuto per la scheda digitale.');
   else if (mio.inviato) app.innerHTML = msg('✓ Hai già inviato la tua scheda d\'accusa. Grazie! Non può essere modificata.');
@@ -313,9 +221,6 @@ function mostraForm(dom, tk, vals) {
     ${sel('q4', '4. ' + dom.q4.titolo + ' (1 punto)', dom.q4.sotto, dom.q4.opz)}
     ${sel('perf', '5. Best Performance', 'Chi ha recitato meglio stasera? (non puoi votare te stesso)', gioc(altri))}
     ${sel('cost', '6. Best Costume', 'Chi aveva il costume più bello? (non puoi votare te stesso)', gioc(altri))}
-    <div class="card"><h2>Patrimonio finale in Lire</h2>${W
-      ? `<p>Dal tuo portafoglio digitale: <b>Lire ${fmt(W.saldo)}</b>. Conterà il valore che avrai a fine serata.</p>`
-      : `<p class="mut">Quanto denaro di gioco hai a fine cena.</p><input id="pat" type="number" inputmode="numeric" min="0" placeholder="es. 12000000">`}</div>
     <div class="card"><div class="err" id="ferr"></div><button id="invia">Invia la scheda</button>
       <button id="annulla" class="s">← Torna ai documenti</button></div>`;
   if (vals) for (const k in vals) { const x = $('#' + k); if (x) x.value = vals[k]; }
@@ -323,8 +228,7 @@ function mostraForm(dom, tk, vals) {
   $('#invia').onclick = () => {
     const r = {};
     ['q1', 'q2', 'q3', 'q4', 'perf', 'cost'].forEach(k => { r[k] = $('#' + k).value; });
-    r.pat = W ? 0 : $('#pat').value;
-    if (Object.values(r).some(v => v === '')) { $('#ferr').textContent = 'Rispondi a tutte le domande e scrivi il patrimonio.'; return; }
+    if (Object.values(r).some(v => v === '')) { $('#ferr').textContent = 'Rispondi a tutte le domande.'; return; }
     app.querySelectorAll('select,input').forEach(x => { x.disabled = true; });
     $('#invia').parentElement.innerHTML = `<p><b>Sei sicuro di voler inviare?</b> Dopo l'invio non potrai più modificare le risposte.</p>
       <div class="err" id="ferr"></div><button id="conf">Conferma e invia</button><button id="ind" class="s">Torna indietro e modifica</button>`;
