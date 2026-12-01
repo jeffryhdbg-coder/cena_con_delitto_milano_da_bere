@@ -186,7 +186,7 @@ sndBtn.onclick = e => {
   if (!audioOn) { initAudio(); suona('msg'); }
   else { audioOn = false; sndBtn.textContent = '🔇 Audio OFF'; }
 };
-window.addEventListener('pointerdown', () => { if (!audioCtx) initAudio(); }, {once: true});
+window.addEventListener('pointerdown', e => { if (!audioCtx && !e.target.closest('#sndBtn')) initAudio(); });
 
 function suona(tipo) {
   if (!audioOn || !audioCtx) return;
