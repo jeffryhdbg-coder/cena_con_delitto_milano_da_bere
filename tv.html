@@ -331,11 +331,18 @@ window.addEventListener('resize', fitDoc);
   const nascondi = () => box.classList.remove('on');
   function mostra(m, resta) {
     txt.textContent = m.testo;
-    bar.style.transition = 'none'; bar.style.width = (resta / (m.dur * 1000) * 100) + '%';
-    void bar.offsetWidth;
-    bar.style.transition = `width ${resta}ms linear`; bar.style.width = '0%';
-    box.classList.add('on');
-    clearTimeout(timer); timer = setTimeout(nascondi, resta);
+    clearTimeout(timer);
+    if (m.dur === 0) {
+      bar.style.display = 'none';
+      box.classList.add('on');
+    } else {
+      bar.style.display = '';
+      bar.style.transition = 'none'; bar.style.width = (resta / (m.dur * 1000) * 100) + '%';
+      void bar.offsetWidth;
+      bar.style.transition = `width ${resta}ms linear`; bar.style.width = '0%';
+      box.classList.add('on');
+      timer = setTimeout(nascondi, resta);
+    }
   }
   let ultima = '';
   function riga(x, tot) {
@@ -393,11 +400,18 @@ window.addEventListener('resize', fitDoc);
       await proietta(r.tvdoc);
       if (m && m.id !== visto) {
         visto = m.id;
-        const resta = m.dur * 1000 - (r.ora - m.id);
-        if (m.testo && resta > 1500) {
-          mostra(m, resta);
+        if (m.testo && m.dur === 0) {
+          mostra(m, 0);
           if (!firstPoll) suona('msg');
-        } else { clearTimeout(timer); nascondi(); }
+        } else {
+          const resta = m.dur * 1000 - (r.ora - m.id);
+          if (m.testo && resta > 1500) {
+            mostra(m, resta);
+            if (!firstPoll) suona('msg');
+          } else { clearTimeout(timer); nascondi(); }
+        }
+      } else if (!m && visto) {
+        clearTimeout(timer); nascondi(); visto = 0;
       }
       firstPoll = false;
     } catch (e) {}

@@ -54,12 +54,12 @@ textarea{font:inherit;width:100%;min-height:7em;padding:12px;border-radius:10px;
     <h2>Scrivi un messaggio</h2>
     <textarea id="t" maxlength="300" placeholder="Il testo comparirà a schermo sulla tv…"></textarea>
     <div class="chips" id="chips"></div>
-    <select id="d"><option value="auto">Durata: automatica (consigliata)</option><option value="15">15 secondi</option><option value="30">30 secondi</option><option value="45">45 secondi</option><option value="60">60 secondi</option></select>
+    <select id="d"><option value="auto">Durata: automatica (consigliata)</option><option value="0">Tempo indefinito (fino a rimozione manuale)</option><option value="15">15 secondi</option><option value="30">30 secondi</option><option value="45">45 secondi</option><option value="60">60 secondi</option></select>
     <input id="pw" type="password" placeholder="Password regia" autocomplete="off">
     <button id="go">Mostra sulla TV</button>
     <button id="no" class="s">Togli subito dalla TV</button>
     <div id="st"></div>
-    <p class="mut">Il messaggio resta a schermo per il tempo scelto e poi sparisce da solo. Con la durata automatica: circa 8 secondi più mezzo secondo per parola (da 12 a 45 secondi).</p>
+    <p class="mut">Il messaggio resta a schermo per il tempo scelto e poi sparisce da solo — oppure rimane fisso finché non premi «Togli subito dalla TV» se scegli «Tempo indefinito». Con la durata automatica: circa 8 secondi più mezzo secondo per parola (da 12 a 45 secondi).</p>
   </div>
   <div class="card">
     <h2>Documenti comuni (blocco / sblocco)</h2>
@@ -106,7 +106,7 @@ async function invia(t, d) {
   $('#st').textContent = 'Invio…';
   try {
     const r = await (await fetch(q)).json();
-    $('#st').textContent = !r.ok ? 'Password errata.' : t ? `Inviato ✓ — resta a schermo circa ${d} secondi.` : 'Messaggio tolto ✓';
+    $('#st').textContent = !r.ok ? 'Password errata.' : t ? (d === 0 ? 'Inviato ✓ — resta a schermo finché non lo togli manualmente.' : `Inviato ✓ — resta a schermo circa ${d} secondi.`) : 'Messaggio tolto ✓';
   } catch (e) {
     try { await fetch(q, {mode: 'no-cors'}); $('#st').textContent = 'Inviato, ma non confermato: controlla la tv.'; }
     catch (e2) { $('#st').textContent = 'Errore di rete. Riprova.'; }
