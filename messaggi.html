@@ -77,6 +77,13 @@ textarea{font:inherit;width:100%;min-height:7em;padding:12px;border-radius:10px;
     <p class="mut">Mostra il referto della Scientifica per intero a tutto schermo sulla TV senza bisogno di scorrere.</p>
   </div>
   <div class="card">
+    <h2>Allarme Delitto (TV &amp; Pulsante)</h2>
+    <div id="delSt" class="mut">Premi "Stato e schede ricevute" per verificare lo stato dell'allarme.</div>
+    <button id="dOff" class="s">✕ Chiudi avviso delitto dalla TV</button>
+    <button id="dRes" class="s">↺ Ripristina pulsante delitto (solo per test)</button>
+    <p class="mut">«Chiudi avviso» nasconde la schermata rossa dalla TV ma lascia il pulsante bloccato per tutti. «Ripristina» sblocca di nuovo il pulsante (da usare solo per i test prima della festa).</p>
+  </div>
+  <div class="card">
     <h2>Risultati sulla tv</h2>
     <div id="rs" class="mut">Premi "Stato" per vedere a che punto sei.</div>
     <button id="rA">Avanti ▶</button>
@@ -153,6 +160,13 @@ function tvdocStato(r) {
 $('#pB1').onclick = async () => tvdocStato(await adm('a=proietta&doc=busta1'));
 $('#pB2').onclick = async () => tvdocStato(await adm('a=proietta&doc=busta2'));
 $('#pOff').onclick = async () => tvdocStato(await adm('a=proietta&doc=off'));
+function delStato(r) {
+  if (!r.ok) { $('#delSt').textContent = r.errore === 'password' ? 'Password errata.' : 'Errore di rete: riprova.'; return; }
+  const d = r.delitto;
+  $('#delSt').textContent = !d ? 'Pulsante libero: l\'assassino non l\'ha ancora premuto.' : d.visibile ? '🚨 Allarme ATTIVO sulla TV (pulsante bloccato per tutti).' : 'Allarme già segnalato e chiuso dalla TV (pulsante bloccato per tutti).';
+}
+$('#dOff').onclick = async () => delStato(await adm('a=delitto_chiudi'));
+$('#dRes').onclick = async () => { if (!confirm('Vuoi davvero sbloccare di nuovo il pulsante delitto? Usalo solo per i test prima della festa.')) return; delStato(await adm('a=delitto_reset')); };
 function stato(r) {
   if (!r.ok) { $('#rs').textContent = r.errore === 'password' ? 'Password errata.' : 'Errore di rete: riprova.'; return; }
   let t = `Ora sulla tv: ${r.desc}. Prossimo passo: ${r.prossima || '— era l\'ultimo —'}.`;
@@ -160,6 +174,7 @@ function stato(r) {
   $('#rs').textContent = t;
   if (r.docs) renderDocs(r.docs);
   if (r.tvdoc !== undefined) $('#tvds').textContent = r.tvdoc ? `Proiettato sulla TV: ${r.tvdoc.title}` : 'Nessuna busta proiettata sulla TV.';
+  if (r.delitto !== undefined) delStato(r);
 }
 $('#rA').onclick = async () => stato(await adm('a=fase&f=su'));
 $('#rI').onclick = async () => stato(await adm('a=fase&f=giu'));

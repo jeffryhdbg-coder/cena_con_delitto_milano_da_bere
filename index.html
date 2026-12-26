@@ -43,6 +43,10 @@ h2{color:var(--cyan);font-size:.95rem;letter-spacing:.1em;text-transform:upperca
 .t2{font-size:1.4rem;margin:.4em 0;color:#fff;text-transform:none;letter-spacing:0}.h3{font-size:.95rem;margin:14px 0 2px;color:var(--txt)}
 .pos{color:#2dff8a}.neg{color:#ff6b8a}.ch2{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.ch2 button{width:auto;margin:0;padding:8px 12px;font-weight:400}
 #wSt button{width:auto;margin:6px 6px 0 0;padding:8px 14px}
+.card.danger{border-color:#ff3355;box-shadow:0 0 18px rgba(255,51,85,.45),inset 0 0 12px rgba(255,51,85,.12)}
+.card.danger h2{color:#ff5c7a}
+button.danger{background:#e6193c;color:#fff}
+button.danger:disabled{opacity:.5;cursor:not-allowed}
 </style>
 </head>
 <body>
@@ -58,7 +62,7 @@ h2{color:var(--cyan);font-size:.95rem;letter-spacing:.1em;text-transform:upperca
 const $ = s => document.querySelector(s), app = $('#app');
 const E = new TextEncoder(), D = new TextDecoder();
 const norm = s => s.trim().toLowerCase().replace(/[\s-]/g, '');
-let idx, me, reveal = {}, cache = {}, logUrl = '';
+let idx, me, reveal = {}, cache = {}, logUrl = '', delittoDone = false, delittoConfirm = false;
 function log(n, ev, det) {  // registro accessi su foglio Google (solo se _log è impostato in reveal.json)
   if (!logUrl) return;
   try { fetch(logUrl, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain'},
@@ -148,8 +152,10 @@ function showDocs() {
   app.innerHTML = `<h2 class="hi">Benvenuto, ${me.p.name}</h2>
     <div class="card"><h2>Invito alla serata</h2>${rows(inv)}</div>
     <div class="card"><h2>I tuoi documenti riservati</h2><p class="mut">Sono solo per te. Non mostrarli a nessuno!</p>${rows(mine)}</div>
+    <div id="delitto-card"></div>
     <div id="common"></div><div id="view" hidden></div>`;
   renderCommon();
+  renderDelitto();
   window.scrollTo(0, 0);
 }
 
@@ -162,9 +168,15 @@ async function refresh() {
   if (logUrl) {
     try {
       const d = await (await fetch(`${logUrl}?a=docs&t=${Date.now()}`)).json();
-      if (d && d.ok && d.keys) {
-        idx.common.forEach(c => { delete reveal[c.id]; });
-        Object.assign(reveal, d.keys);
+      if (d && d.ok) {
+        if (d.keys) {
+          idx.common.forEach(c => { delete reveal[c.id]; });
+          Object.assign(reveal, d.keys);
+        }
+        if (typeof d.delitto === 'boolean') {
+          delittoDone = d.delitto;
+          if (delittoDone) delittoConfirm = false;
+        }
       }
     } catch (e) {}
   }
@@ -173,6 +185,7 @@ async function refresh() {
     localStorage.removeItem('cdd'); location.reload(); return;  // azzerato dall'organizzatore
   }
   renderCommon();
+  renderDelitto();
 }
 
 function renderCommon() {
@@ -189,6 +202,54 @@ function renderCommon() {
     ? `<p class="mut">Carica le tue foto e scarica quelle degli altri nell'album condiviso.</p><a class="btn" href="${foto}" target="_blank" rel="noopener">Apri l'album foto</a>`
     : '<div class="doc lock"><span>🔒 Album della serata</span><span class="mut">disponibile a fine serata</span></div>') + '</div>';
   $('#common').innerHTML = h;
+}
+
+function renderDelitto() {
+  const box = $('#delitto-card');
+  if (!box) return;
+  if (delittoConfirm && !delittoDone) return;
+  if (delittoDone) {
+    box.innerHTML = `<div class="card"><h2>🚨 Segnalazione delitto</h2>
+      <div class="doc lock"><span>🔒 Il delitto è già stato segnalato.</span><span class="mut">pulsante bloccato per tutti</span></div>
+    </div>`;
+    return;
+  }
+  box.innerHTML = `<div class="card danger"><h2>🚨 Segnalazione delitto</h2>
+    <p class="mut"><b style="color:#ff7b93">⚠️ SOLO L'ASSASSINO PUÒ PREMERE QUESTO PULSANTE.</b><br>
+    Premilo soltanto se sei tu il colpevole e hai appena compiuto il delitto: l'annuncio apparirà subito sulla TV e il pulsante verrà bloccato per tutti gli ospiti.</p>
+    <div id="delitto-act">
+      <button id="btn-delitto" class="danger">Segnala che il delitto è avvenuto</button>
+      <div class="err" id="delitto-err"></div>
+    </div>
+  </div>`;
+  $('#btn-delitto').onclick = () => {
+    delittoConfirm = true;
+    $('#delitto-act').innerHTML = `<p><b>Sei l'assassino e confermi di voler lanciare l'allarme sulla TV?</b><br>
+      <span class="mut">Una volta confermato, l'azione non può essere annullata e il pulsante verrà bloccato per tutti.</span></p>
+      <div class="err" id="delitto-err"></div>
+      <button id="conf-delitto" class="danger">Conferma — Lancia l'allarme</button>
+      <button id="ann-delitto" class="s">Annulla</button>`;
+    $('#ann-delitto').onclick = () => { delittoConfirm = false; renderDelitto(); };
+    $('#conf-delitto').onclick = async () => {
+      if (!logUrl) { $('#delitto-err').textContent = 'Funzione non disponibile.'; return; }
+      const btn = $('#conf-delitto');
+      btn.disabled = true;
+      $('#delitto-err').textContent = '';
+      try {
+        const tk = (await sha(`tok|${me.p.id}|${me.pw}`)).slice(0, 16);
+        const r = await (await fetch(`${logUrl}?a=delitto&id=${encodeURIComponent(me.p.id)}&tk=${tk}&t=${Date.now()}`)).json();
+        if (r.ok || r.errore === 'gia_premuto') {
+          delittoDone = true; delittoConfirm = false; renderDelitto();
+        } else {
+          $('#delitto-err').textContent = r.errore === 'auth' ? 'Accesso non riconosciuto.' : 'Invio non riuscito. Riprova.';
+          btn.disabled = false;
+        }
+      } catch (e) {
+        $('#delitto-err').textContent = 'Errore di rete: riprova.';
+        btn.disabled = false;
+      }
+    };
+  };
 }
 
 
